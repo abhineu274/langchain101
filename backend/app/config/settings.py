@@ -11,6 +11,11 @@ class Settings(BaseSettings):
     azure_search_api_key: str
     azure_search_index_name: str = "enterprise-pdf-index"
 
+    database_url: str
+
+    azure_tenant_id: str
+    azure_api_audience: str
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

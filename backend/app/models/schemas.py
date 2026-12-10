@@ -1,4 +1,4 @@
-
+import uuid
 from pydantic import BaseModel, Field
 
 class UploadResponse(BaseModel):
@@ -87,3 +87,12 @@ class ChatResponse(BaseModel):
     answer: str
     total_sources: int
     sources: list[ChatSource]
+
+class ChatRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=4000)
+
+    conversation_id: uuid.UUID | None = None
+
+    top_k: int = Field(default=5, ge=1, le=20)
+
+    document_id: str | None = None

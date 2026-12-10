@@ -19,7 +19,10 @@ from app.rag.embedding_pipeline import prepare_document_for_indexing
 from app.rag.local_search import save_records
 from app.rag.azure_search_service import upload_records
 
-
+from app.rag.pdf_loader import load_pdf
+from app.repositories.document_repository import DocumentRepository
+from app.rag.embedding_pipeline import prepare_document_for_indexing
+from app.rag.azure_search_service import upload_records
 
 router = APIRouter()
 
@@ -294,3 +297,91 @@ def prepare_indexing(document_id: str):
             status_code=500,
             detail=f"Document processing failed: {str(error)}"
         )
+
+
+@router.post("/{document_id}/extract")
+def extract_pdf(
+    document_id: str,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    document = DocumentRepository.get_by_id(
+        db=db,
+        document_id=document_id,
+        owner_user_id=current_user["user_id"],
+    )
+
+    if document is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found.",
+        )
+
+    try:
+        pages = load_pdf(document.storage_path)
+
+        return {
+            "document_id": document.id,
+            "filename": document.filename,
+            "total_pages": len(pages),
+            "extracted_pages": len(pages),
+            "pages": [
+                {
+                    "page_number": page.metadata["page"],
+                    "content": page.page_content,
+                    "character_count": len(page.page_content),
+                }
+                for page in pages
+            ],
+        }
+
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(
+            status_code=400,
+            detail="Unable to extract PDF content.",
+        )
+
+@router.post("/{document_id}/prepare-indexing")
+def prepare_indexing(
+    document_id: str,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    document = DocumentRepository.get_by_id(
+        db=db,
+        document_id=document_id,
+        owner_user_id=current_user["user_id"],
+    )
+
+    if document is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found.",
+        )
+
+    try:
+        pages = load_pdf(document.storage_path)
+
+        records = prepare_document_for_indexing(
+            documents=pages,
+            document_id=document.id,
+            allowed_user_ids=[current_user["user_id"]],
+        )
+
+        indexed_count = upload_records(records)
+
+        return {
+            "document_id": document.id,
+            "status": "indexed",
+            "total_chunks": indexed_count,
+        }
+
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Document indexing failed.",
+        )
+    

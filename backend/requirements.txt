@@ -12,3 +12,6 @@ langchain-text-splitters
 langchain-openai
 azure-search-documents
 azure-core
+sqlalchemy>=2.0,<3.0
+pyodbc>=5.0,<6.0
+PyJWT[crypto]>=2.8,<3.0
